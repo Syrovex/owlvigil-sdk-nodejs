@@ -8,7 +8,7 @@ Publishing (OIDC). It does not use an npm token stored in GitHub Secrets.
 1. Create the npm organization/package namespace and configure a pending Trusted
    Publisher for `@owlvigil/sdk`:
    - GitHub owner: `Syrovex`
-   - Repository: `owlvigil_sdk_nodejs`
+   - Repository: `owlvigil-sdk-nodejs`
    - Workflow: `release.yml`
    - Environment: `npm`
 2. Create the GitHub `npm` environment and protect it with the desired review or

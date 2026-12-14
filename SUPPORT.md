@@ -1,7 +1,7 @@
 # Support
 
-- Use [GitHub Discussions](https://github.com/Syrovex/owlvigil_sdk_nodejs/discussions) for usage questions.
-- Use [GitHub Issues](https://github.com/Syrovex/owlvigil_sdk_nodejs/issues) for reproducible SDK bugs and feature requests.
+- Use [GitHub Discussions](https://github.com/Syrovex/owlvigil-sdk-nodejs/discussions) for usage questions.
+- Use [GitHub Issues](https://github.com/Syrovex/owlvigil-sdk-nodejs/issues) for reproducible SDK bugs and feature requests.
 - Use the private process in [SECURITY.md](SECURITY.md) for vulnerabilities.
 
 Include the SDK version, runtime version, minimal reproduction, status code,

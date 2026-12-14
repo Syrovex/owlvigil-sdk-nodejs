@@ -48,6 +48,6 @@ minor releases may include announced breaking changes.
 - Added Node.js 20/22/24 CI coverage, package smoke checks, and a public
   Management contract snapshot so CI does not depend on a private API repo.
 
-[Unreleased]: https://github.com/Syrovex/owlvigil_sdk_nodejs/compare/v0.2.1...HEAD
-[0.2.1]: https://github.com/Syrovex/owlvigil_sdk_nodejs/compare/v0.2.0...v0.2.1
-[0.2.0]: https://github.com/Syrovex/owlvigil_sdk_nodejs/releases/tag/v0.2.0
+[Unreleased]: https://github.com/Syrovex/owlvigil-sdk-nodejs/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/Syrovex/owlvigil-sdk-nodejs/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/Syrovex/owlvigil-sdk-nodejs/releases/tag/v0.2.0

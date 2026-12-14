@@ -1,8 +1,8 @@
 # OwlVigil Node.js SDK
 
-[![CI](https://github.com/Syrovex/owlvigil_sdk_nodejs/actions/workflows/ci.yml/badge.svg)](https://github.com/Syrovex/owlvigil_sdk_nodejs/actions/workflows/ci.yml)
+[![CI](https://github.com/Syrovex/owlvigil-sdk-nodejs/actions/workflows/ci.yml/badge.svg)](https://github.com/Syrovex/owlvigil-sdk-nodejs/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@owlvigil/sdk)](https://www.npmjs.com/package/@owlvigil/sdk)
-[![License: MIT](https://img.shields.io/github/license/Syrovex/owlvigil_sdk_nodejs)](LICENSE)
+[![License: MIT](https://img.shields.io/github/license/Syrovex/owlvigil-sdk-nodejs)](LICENSE)
 
 Node.js 20+ SDK for the OwlVigil Gateway, Management API, OAuth2 flows, and
 webhook signature verification. The SDK is written in TypeScript, published as

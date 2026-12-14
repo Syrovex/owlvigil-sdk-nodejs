@@ -6,7 +6,7 @@ threatening, sexualized, or personally abusive conduct.
 
 Maintainers may edit or remove inappropriate contributions and may temporarily
 or permanently restrict participation. Report conduct concerns privately
-through [the maintainers](https://github.com/Syrovex/owlvigil_sdk_nodejs/security/advisories/new).
+through [the maintainers](https://github.com/Syrovex/owlvigil-sdk-nodejs/security/advisories/new).
 Enforcement will be fair, proportionate, and respectful of reporter privacy.
 
 This policy is based on the principles of the Contributor Covenant 2.1.

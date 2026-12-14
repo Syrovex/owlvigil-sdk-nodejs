@@ -30,10 +30,10 @@ test("lists models with gateway authentication", async () => {
   assert.equal(requests[0]?.headers.get("authorization"), "Bearer test_gateway_key");
 });
 
-test("maps Go-compatible environments to service endpoints", async () => {
+test("maps environments to service endpoints", async () => {
   const urls: string[] = [];
   const client = new OwlVigil({
-    environment: "staging",
+    environment: "local",
     gatewayKey: "test_gateway_key",
     fetch: async (input) => {
       urls.push(new URL(input instanceof Request ? input.url : input).toString());
@@ -41,8 +41,8 @@ test("maps Go-compatible environments to service endpoints", async () => {
     },
   });
   await client.gateway.listModels();
-  assert.equal(urls[0], "https://staginggateway.owlvigil.com/v1/models");
-  assert.throws(() => new OwlVigil({ environment: "preview" as never }), /Unsupported OwlVigil environment/);
+  assert.equal(urls[0], "http://localhost:8080/v1/models");
+  assert.throws(() => new OwlVigil({ environment: "staging" as never }), /Unsupported OwlVigil environment/);
 });
 
 test("preserves an explicit non-OwlVigil base URL in local mode", async () => {
@@ -219,51 +219,47 @@ test("normalizes exhausted transport failures", async () => {
   });
 });
 
-test("preserves custom OAuth base paths", async () => {
-  const urls: string[] = [];
+test("supports model include option, Anthropic streaming/models, and Responses lifecycle", async () => {
+  const seen: string[] = [];
   const client = new OwlVigil({
-    oauthBaseUrl: "https://proxy.example.test/owlvigil",
-    fetch: async (input) => {
-      urls.push(new URL(input instanceof Request ? input.url : input).toString());
-      return new Response(JSON.stringify({ access_token: "token" }), { status: 200 });
-    },
-  });
-
-  assert.equal(client.oauth2.authorizationUrl({ clientId: "client", redirectUri: "https://app.example.test/callback" }).pathname, "/owlvigil/oauth/authorize");
-  await client.oauth2.clientCredentials({ clientId: "client", clientSecret: "secret" });
-  assert.equal(urls[0], "https://proxy.example.test/owlvigil/oauth/token");
-});
-
-test("supports OAuth revocation and user info", async () => {
-  const requests: Request[] = [];
-  const client = new OwlVigil({
-    oauthBaseUrl: "https://oauth.example.test",
+    gatewayKey: "test_gateway_key",
+    gatewayBaseUrl: "https://gateway.test",
     fetch: async (input, init) => {
-      const request = new Request(input, init);
-      requests.push(request);
-      if (request.url.endsWith("/oauth/userinfo")) {
-        return new Response(JSON.stringify({ sub: "user-1", email: "user@example.test" }), { status: 200 });
+      const url = new URL(input instanceof Request ? input.url : input);
+      const method = init?.method ?? (input instanceof Request ? input.method : "GET");
+      seen.push(`${method} ${url.pathname}${url.search}`);
+      if (url.pathname === "/v1/messages" && typeof init?.body === "string" && JSON.parse(init.body).stream === true) {
+        const chunk = new TextEncoder().encode("event: message_start\ndata: {\"type\":\"message_start\"}\n\n");
+        return new Response(new ReadableStream({ start(c) { c.enqueue(chunk); c.close(); } }), { status: 200 });
       }
-      return new Response(null, { status: 204 });
+      return new Response(JSON.stringify({ id: "ok", object: "list", data: [], status: "completed" }), { status: 200 });
     },
   });
-  await client.oauth2.revoke("access-token");
-  const user = await client.oauth2.userInfo("access-token");
-  assert.equal(user.sub, "user-1");
-  assert.equal(requests[0]?.url, "https://oauth.example.test/oauth/revoke");
-  assert.equal(requests[1]?.headers.get("authorization"), "Bearer access-token");
-});
 
-test("wraps malformed successful OAuth responses", async () => {
-  const client = new OwlVigil({
-    oauthBaseUrl: "https://oauth.example.test",
-    fetch: async () => new Response("", { status: 200, headers: { "x-request-id": "oauth_req" } }),
-  });
-  await assert.rejects(client.oauth2.clientCredentials({ clientId: "client", clientSecret: "secret" }), (error: unknown) => {
-    assert.ok(error instanceof OwlVigilError);
-    assert.match(error.message, /invalid OAuth JSON response status=200 request_id=oauth_req/);
-    return true;
-  });
+  await client.gateway.listModels({ include: "pricing" });
+  await client.gateway.getModel("openai/gpt-6-luna", { include: "pricing" });
+  await client.gateway.listAnthropicModels();
+  await client.gateway.createAnthropicMessage({ model: "openai/gpt-6-luna", max_tokens: 16, messages: [{ role: "user", content: "hi" }] });
+  const events = [];
+  for await (const ev of client.gateway.createAnthropicMessageStream({ model: "openai/gpt-6-luna", max_tokens: 16, messages: [{ role: "user", content: "hi" }] })) {
+    events.push(ev);
+  }
+  assert.equal(events.length, 1);
+  assert.equal(events[0]?.event, "message_start");
+  await client.gateway.getResponse("resp_123");
+  await client.gateway.cancelResponse("resp_123");
+  await client.gateway.deleteResponse("resp_123");
+
+  assert.deepEqual(seen, [
+    "GET /v1/models?include=pricing",
+    "GET /v1/models/openai%2Fgpt-6-luna?include=pricing",
+    "GET /anthropic/v1/models",
+    "POST /v1/messages",
+    "POST /v1/messages",
+    "GET /v1/responses/resp_123",
+    "POST /v1/responses/resp_123/cancel",
+    "DELETE /v1/responses/resp_123",
+  ]);
 });
 
 test("retains SSE event id until a new id is received", async () => {

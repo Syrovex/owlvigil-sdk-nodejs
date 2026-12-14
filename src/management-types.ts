@@ -1043,6 +1043,7 @@ export interface ObservabilityRequestLog {
   "created_at": string;
   "format"?: string;
   "gateway_key_id": number;
+  "gateway_overhead_ms"?: number;
   "id": number;
   "input_tokens": number;
   "key_name": string;
@@ -1059,9 +1060,12 @@ export interface ObservabilityRequestLog {
   "stream": boolean;
   "team_id": number;
   "team_name": string;
+  "tokens_per_second"?: number;
   "total_cost": number;
   "total_tokens": number;
   "trace_id": string;
+  "ttft_ms"?: number;
+  "upstream_latency_ms"?: number;
   "user_id": number;
   "workspace_id": number;
 }

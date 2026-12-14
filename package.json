@@ -5,8 +5,8 @@
   "keywords": ["owlvigil", "ai", "gateway", "openai", "sdk"],
   "author": "OwlVigil",
   "license": "MIT",
-  "homepage": "https://github.com/Syrovex/owlvigil_sdk_nodejs#readme",
-  "bugs": { "url": "https://github.com/Syrovex/owlvigil_sdk_nodejs/issues" },
+  "homepage": "https://github.com/Syrovex/owlvigil-sdk-nodejs#readme",
+  "bugs": { "url": "https://github.com/Syrovex/owlvigil-sdk-nodejs/issues" },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -35,7 +35,7 @@
   "packageManager": "npm@11.5.2",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Syrovex/owlvigil_sdk_nodejs.git"
+    "url": "git+https://github.com/Syrovex/owlvigil-sdk-nodejs.git"
   },
   "devDependencies": {
     "@types/node": "^22.10.5",

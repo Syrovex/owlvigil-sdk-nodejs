@@ -10,7 +10,7 @@ Security reports must not be filed as public issues.
 | Older 0.x releases | No |
 
 Report a vulnerability privately through [GitHub Security
-Advisories](https://github.com/Syrovex/owlvigil_sdk_nodejs/security/advisories/new). Include the affected
+Advisories](https://github.com/Syrovex/owlvigil-sdk-nodejs/security/advisories/new). Include the affected
 version, impact, reproduction steps, and any suggested mitigation. Do not
 include real customer credentials or data.
 

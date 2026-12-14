@@ -43,18 +43,6 @@ export class OwlVigilApiError extends OwlVigilError {
   }
 }
 
-export class OwlVigilOAuthError extends OwlVigilError {
-  constructor(
-    public readonly status: number,
-    public readonly errorCode: string,
-    public readonly errorDescription: string,
-    public readonly errorUri = "",
-  ) {
-    super(`owlvigil oauth2: status=${status}${errorCode ? ` error=${errorCode}` : ""}${errorDescription ? ` description=${errorDescription}` : ""}`);
-    this.name = "OwlVigilOAuthError";
-  }
-}
-
 type CredentialProvider = () => string | Promise<string>;
 
 interface ClientOptions {
@@ -225,8 +213,11 @@ export interface ChatCompletionRequest { model: string; messages: Message[]; tem
 export interface ChatCompletion { id: string; model: string; choices: Array<{ index: number; message?: Message; finish_reason?: string }>; usage?: { prompt_tokens: number; completion_tokens: number; total_tokens: number } }
 export interface Model { id: string; object?: string; owned_by?: string; [key: string]: unknown }
 export interface ModelList { object: string; data: Model[] }
+export interface ModelsRequestOptions extends RequestOptions { include?: string }
+export interface AnthropicModel { id: string; type?: string; display_name?: string; created?: number; [key: string]: unknown }
+export interface AnthropicModelList { object?: string; data: AnthropicModel[]; has_more?: boolean; first_id?: string; last_id?: string }
 export interface ResponseRequest { model: string; input: unknown; stream?: boolean; [key: string]: unknown }
-export interface GatewayResponse { id: string; object: string; model: string; output?: unknown; [key: string]: unknown }
+export interface GatewayResponse { id: string; object: string; model: string; status?: string; output?: unknown; [key: string]: unknown }
 export interface EmbeddingsRequest { model: string; input: unknown; [key: string]: unknown }
 export interface EmbeddingData { object: string; index: number; embedding: number[] }
 export interface EmbeddingsResponse { object: string; data: EmbeddingData[]; model: string; usage?: { prompt_tokens: number; total_tokens: number } }
@@ -240,7 +231,7 @@ export interface WorkspaceList { items: Workspace[]; page_info: PageInfo }
 export interface ListWorkspacesOptions { cursor?: string; limit?: number }
 export type ManagementQuery = Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
 export interface UsageSummary { workspace_id?: number; requests: number; tokens: number; cost: number; current_period?: string }
-export interface RequestLog { request_id: string; model: string; status: string; status_code: number; total_tokens: number; total_cost: number; [key: string]: unknown }
+export interface RequestLog { request_id: string; model: string; status: string; status_code: number; latency_ms?: number | null; ttft_ms?: number; gateway_overhead_ms?: number; upstream_latency_ms?: number; tokens_per_second?: number; total_tokens: number; total_cost: number; [key: string]: unknown }
 export interface ManagementOperationRequest {
   path?: Record<string, string | number>;
   query?: Record<string, string | number | boolean | Array<string | number | boolean> | null | undefined>;
@@ -250,17 +241,39 @@ export interface ManagementOperationRequest {
 
 export class GatewayClient {
   constructor(private readonly transport: Transport) {}
-  listModels(options?: RequestOptions) { return this.transport.request<ModelList>("GET", "/v1/models", undefined, options); }
-  getModel(model: string, options?: RequestOptions) {
+  listModels(options?: ModelsRequestOptions) {
+    const { include, ...reqOpts } = options ?? {};
+    const path = include ? `/v1/models?${new URLSearchParams({ include })}` : "/v1/models";
+    return this.transport.request<ModelList>("GET", path, undefined, reqOpts);
+  }
+  getModel(model: string, options?: ModelsRequestOptions) {
     if (!model.trim()) throw new OwlVigilError("model is required");
-    return this.transport.request<Model>("GET", `/v1/models/${encodeURIComponent(model)}`, undefined, options);
+    const { include, ...reqOpts } = options ?? {};
+    const suffix = include ? `?${new URLSearchParams({ include })}` : "";
+    return this.transport.request<Model>("GET", `/v1/models/${encodeURIComponent(model)}${suffix}`, undefined, reqOpts);
+  }
+  listAnthropicModels(options?: RequestOptions) {
+    return this.transport.request<AnthropicModelList>("GET", "/anthropic/v1/models", undefined, options);
   }
   createChatCompletion(request: ChatCompletionRequest, options?: RequestOptions) { return this.transport.request<ChatCompletion>("POST", "/v1/chat/completions", request, options); }
   createChatCompletionStream(request: ChatCompletionRequest, options?: RequestOptions) { return this.transport.stream("/v1/chat/completions", { ...request, stream: true }, options); }
   createResponse(request: ResponseRequest, options?: RequestOptions) { return this.transport.request<GatewayResponse>("POST", "/v1/responses", request, options); }
   createResponseStream(request: ResponseRequest, options?: RequestOptions) { return this.transport.stream("/v1/responses", { ...request, stream: true }, options); }
+  getResponse(responseId: string, options?: RequestOptions) {
+    if (!responseId.trim()) throw new OwlVigilError("responseId is required");
+    return this.transport.request<GatewayResponse>("GET", `/v1/responses/${encodeURIComponent(responseId)}`, undefined, options);
+  }
+  cancelResponse(responseId: string, options?: RequestOptions) {
+    if (!responseId.trim()) throw new OwlVigilError("responseId is required");
+    return this.transport.request<GatewayResponse>("POST", `/v1/responses/${encodeURIComponent(responseId)}/cancel`, undefined, options);
+  }
+  deleteResponse(responseId: string, options?: RequestOptions) {
+    if (!responseId.trim()) throw new OwlVigilError("responseId is required");
+    return this.transport.request<Record<string, unknown>>("DELETE", `/v1/responses/${encodeURIComponent(responseId)}`, undefined, options);
+  }
   createEmbeddings(request: EmbeddingsRequest, options?: RequestOptions) { return this.transport.request<EmbeddingsResponse>("POST", "/v1/embeddings", request, options); }
-  createAnthropicMessage(request: AnthropicMessageRequest, options?: RequestOptions) { return this.transport.request<AnthropicMessageResponse>("POST", "/anthropic/v1/messages", request, options); }
+  createAnthropicMessage(request: AnthropicMessageRequest, options?: RequestOptions) { return this.transport.request<AnthropicMessageResponse>("POST", "/v1/messages", request, options); }
+  createAnthropicMessageStream(request: AnthropicMessageRequest, options?: RequestOptions) { return this.transport.stream("/v1/messages", { ...request, stream: true }, options); }
 }
 
 export class ManagementClient extends GeneratedManagementMethods {
@@ -436,110 +449,26 @@ export class ManagementClient extends GeneratedManagementMethods {
   }
 }
 
-export class OAuth2Client {
-  constructor(private readonly baseUrl: string, private readonly fetchImpl: typeof globalThis.fetch, private readonly timeoutMs: number) {}
-
-  authorizationUrl(options: { clientId: string; redirectUri: string; scopes?: string[]; state?: string; codeChallenge?: string; codeChallengeMethod?: string; parameters?: Record<string, string> }): URL {
-    const url = resolveUrl(this.baseUrl, "oauth/authorize");
-    url.searchParams.set("response_type", "code");
-    url.searchParams.set("client_id", options.clientId);
-    url.searchParams.set("redirect_uri", options.redirectUri);
-    if (options.scopes?.length) url.searchParams.set("scope", options.scopes.join(" "));
-    if (options.state) url.searchParams.set("state", options.state);
-    if (options.codeChallenge) url.searchParams.set("code_challenge", options.codeChallenge);
-    if (options.codeChallengeMethod) url.searchParams.set("code_challenge_method", options.codeChallengeMethod);
-    for (const [key, value] of Object.entries(options.parameters ?? {})) url.searchParams.append(key, value);
-    return url;
-  }
-
-  exchange(options: { clientId: string; clientSecret?: string; code: string; redirectUri: string; codeVerifier?: string }): Promise<OAuthTokenResponse> {
-    return this.token("/oauth/token", { grant_type: "authorization_code", client_id: options.clientId, client_secret: options.clientSecret, code: options.code, redirect_uri: options.redirectUri, code_verifier: options.codeVerifier });
-  }
-
-  refresh(options: { clientId: string; clientSecret?: string; refreshToken: string }): Promise<OAuthTokenResponse> {
-    return this.token("/oauth/token/refresh", { grant_type: "refresh_token", client_id: options.clientId, client_secret: options.clientSecret, refresh_token: options.refreshToken });
-  }
-
-  clientCredentials(options: { clientId: string; clientSecret: string; scopes?: string[] }): Promise<OAuthTokenResponse> {
-    return this.token("/oauth/token", { grant_type: "client_credentials", client_id: options.clientId, client_secret: options.clientSecret, scope: options.scopes?.join(" ") });
-  }
-
-  async revoke(token: string): Promise<void> {
-    if (!token.trim()) throw new OwlVigilError("OAuth token is required");
-    await this.token("/oauth/revoke", { token }, true);
-  }
-
-  async userInfo(accessToken: string): Promise<OAuthUserInfo> {
-    if (!accessToken.trim()) throw new OwlVigilError("OAuth access token is required");
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(new OwlVigilError("OwlVigil OAuth request timed out")), this.timeoutMs);
-    try {
-      const response = await this.fetchImpl(resolveUrl(this.baseUrl, "/oauth/userinfo"), { method: "GET", headers: { accept: "application/json", authorization: `Bearer ${accessToken}` }, signal: controller.signal });
-      const text = await response.text();
-      if (!response.ok) throw oauthError(response.status, response.statusText, text);
-      try {
-        return JSON.parse(text) as OAuthUserInfo;
-      } catch {
-        const responseRequestId = requestId(response.headers);
-        throw new OwlVigilError(`owlvigil: invalid OAuth JSON response status=${response.status}${responseRequestId ? ` request_id=${responseRequestId}` : ""}`);
-      }
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  private async token(path: string, values: Record<string, string | undefined>, allowEmpty = false): Promise<OAuthTokenResponse> {
-    const form = new URLSearchParams();
-    for (const [key, value] of Object.entries(values)) if (value !== undefined && value !== "") form.set(key, value);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(new OwlVigilError("OwlVigil OAuth request timed out")), this.timeoutMs);
-    let response: Response;
-    let text: string;
-    try {
-      response = await this.fetchImpl(resolveUrl(this.baseUrl, path), { method: "POST", headers: { accept: "application/json", "content-type": "application/x-www-form-urlencoded" }, body: form, signal: controller.signal });
-      text = await response.text();
-    } finally {
-      clearTimeout(timeout);
-    }
-    if (!response.ok) {
-      throw oauthError(response.status, response.statusText, text);
-    }
-    if (!text.trim() && allowEmpty) return {};
-    try {
-      return JSON.parse(text) as OAuthTokenResponse;
-    } catch {
-      const responseRequestId = requestId(response.headers);
-      throw new OwlVigilError(`owlvigil: invalid OAuth JSON response status=${response.status}${responseRequestId ? ` request_id=${responseRequestId}` : ""}`);
-    }
-  }
-}
-
-export interface OAuthTokenResponse { access_token?: string; refresh_token?: string; token_type?: string; expires_in?: number; scope?: string; [key: string]: unknown }
-export interface OAuthUserInfo { sub: string; email?: string; name?: string; picture?: string; [key: string]: unknown }
-
 export interface OwlVigilOptions {
   gatewayKey?: string | CredentialProvider;
   apiKey?: string | CredentialProvider;
   gatewayBaseUrl?: string;
   managementBaseUrl?: string;
-  oauthBaseUrl?: string;
   environment?: OwlVigilEnvironment;
   timeoutMs?: number;
   maxRetries?: number;
   fetch?: typeof globalThis.fetch;
 }
 
-export type OwlVigilEnvironment = "production" | "staging" | "local";
+export type OwlVigilEnvironment = "production" | "local";
 export const OwlVigilEnvironment = {
   Production: "production",
-  Staging: "staging",
   Local: "local",
 } as const satisfies Record<string, OwlVigilEnvironment>;
 
 export class OwlVigil {
   readonly gateway: GatewayClient;
   readonly management: ManagementClient;
-  readonly oauth2: OAuth2Client;
   constructor(options: OwlVigilOptions = {}) {
     const fetchImpl = options.fetch ?? globalThis.fetch;
     if (!fetchImpl) throw new OwlVigilError("A Fetch API implementation is required");
@@ -547,7 +476,6 @@ export class OwlVigil {
     const common = { timeoutMs: options.timeoutMs ?? 60_000, maxRetries: options.maxRetries ?? 2, fetch: fetchImpl };
     this.gateway = new GatewayClient(new Transport({ ...common, baseUrl: resolveEnvironmentUrl(options.gatewayBaseUrl ?? "https://gateway.owlvigil.com", environment), credential: provider(options.gatewayKey, "OWLVIGIL_GATEWAY_KEY"), unwrapEnvelope: false }));
     this.management = new ManagementClient(new Transport({ ...common, baseUrl: resolveEnvironmentUrl(options.managementBaseUrl ?? "https://api.owlvigil.com/v1", environment), credential: provider(options.apiKey, "OWLVIGIL_API_KEY"), unwrapEnvelope: true }));
-    this.oauth2 = new OAuth2Client(resolveEnvironmentUrl(options.oauthBaseUrl ?? "https://open.owlvigil.com", environment), fetchImpl, common.timeoutMs);
   }
 }
 
@@ -575,21 +503,15 @@ function provider(value: string | CredentialProvider | undefined, env: string): 
 }
 
 function resolveEnvironment(value: string): OwlVigilEnvironment {
-  if (value === "production" || value === "staging" || value === "local") return value;
+  if (value === "production" || value === "local") return value;
   throw new OwlVigilError(`Unsupported OwlVigil environment: ${value}`);
 }
 
 function resolveEnvironmentUrl(baseUrl: string, environment: OwlVigilEnvironment): string {
   if (environment === "production") return baseUrl;
   const url = new URL(baseUrl);
-  if (environment === "staging") {
-    if (url.hostname === "gateway.owlvigil.com") url.hostname = "staginggateway.owlvigil.com";
-    else if (url.hostname === "api.owlvigil.com" || url.hostname === "open.owlvigil.com") url.hostname = "stagingapi.owlvigil.com";
-    return url.toString().replace(/\/$/, "");
-  }
-  if (url.hostname === "gateway.owlvigil.com" || url.hostname === "staginggateway.owlvigil.com") return "http://localhost:8080";
+  if (url.hostname === "gateway.owlvigil.com") return "http://localhost:8080";
   if (url.hostname === "api.owlvigil.com") return "http://localhost:8081/v1";
-  if (url.hostname === "open.owlvigil.com" || url.hostname === "stagingapi.owlvigil.com") return "http://localhost:8081";
   // An explicit base URL that isn't one of OwlVigil's own hostnames (a reverse
   // proxy or test server) is left untouched instead of being silently routed
   // to a hardcoded local port.
@@ -601,10 +523,6 @@ function requestOptions(options?: RequestOptions): { options?: RequestOptions } 
 }
 
 function requestId(headers: Headers): string { return headers.get("x-request-id") ?? headers.get("request-id") ?? ""; }
-function resolveUrl(baseUrl: string, path: string): URL {
-  const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
-  return new URL(path.replace(/^\/+/, ""), base);
-}
 function resolveManagementPath(path: string, params: Record<string, string | number> | undefined): string {
   return path.replace(/\{([^}]+)\}/g, (_, name: string) => {
     const value = params?.[name];
@@ -615,18 +533,6 @@ function resolveManagementPath(path: string, params: Record<string, string | num
 function transportError(error: unknown): OwlVigilError {
   const message = error instanceof Error ? error.message : String(error);
   return new OwlVigilError(`owlvigil: transport request failed${message ? `: ${message}` : ""}`);
-}
-function oauthError(status: number, statusText: string, text: string): OwlVigilOAuthError {
-  let errorCode = "";
-  let errorDescription = statusText;
-  let errorUri = "";
-  try {
-    const parsed = JSON.parse(text) as { error?: string; error_description?: string; error_uri?: string };
-    errorCode = parsed.error ?? "";
-    errorDescription = parsed.error_description ?? errorDescription;
-    errorUri = parsed.error_uri ?? "";
-  } catch { /* Do not expose an unparsed response body. */ }
-  return new OwlVigilOAuthError(status, errorCode, errorDescription, errorUri);
 }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
 function findEventBoundary(value: string): number {
